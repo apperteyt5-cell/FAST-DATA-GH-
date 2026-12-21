@@ -1,11 +1,10 @@
-
 const API_URL = 'https://fast-data-gh-backend.onrender.com';
 
 const menuToggle = document.getElementById('menuToggle');
 const mainNav = document.getElementById('mainNav');
 
 menuToggle?.addEventListener('click', () => {
-  mainNav.classList.toggle('open');
+  mainNav?.classList.toggle('open');
 });
 
 mainNav?.querySelectorAll('a').forEach(link => {
@@ -18,22 +17,16 @@ let pendingOrder = null;
 const bundleGrid = document.getElementById('bundleGrid');
 const dialog = document.getElementById('summaryDialog');
 
-// Existing retail prices retained from the website.
-const sellingPrices = {
-  '1GB': 5.80,
-  '2GB': 11.50,
-  '3GB': 15.20,
-  '4GB': 20.10,
-  '5GB': 28.00,
-  '6GB': 29.90,
-  '8GB': 39.70,
-  '10GB': 49.50,
-  '15GB': 74.00,
-  '20GB': 98.50
-};
+// Allowed MTN bundles.
+const allowedSizes = [
+  '1GB', '2GB', '3GB', '4GB', '5GB',
+  '6GB', '8GB', '10GB', '15GB', '20GB'
+];
 
-// Fetch MTN bundles from our backend.
+// Fetch live MTN bundles from our backend.
 async function loadBundles() {
+  if (!bundleGrid) return;
+
   bundleGrid.innerHTML = '<p>Loading MTN bundles...</p>';
 
   try {
@@ -49,11 +42,18 @@ async function loadBundles() {
       throw new Error('Invalid bundle response.');
     }
 
-    const mtnBundles = result.bundles.filter(bundle =>
-  String(bundle.network).toUpperCase() === 'MTN' &&
-  Number(bundle.size_mb) >= 1000 &&
-  Number(bundle.size_mb) <= 20000
-);
+    // Backend already filters MTN and supplies our selling prices.
+    const mtnBundles = result.bundles
+      .filter(bundle =>
+        String(bundle.network).toUpperCase() === 'MTN' &&
+        allowedSizes.includes(bundle.size) &&
+        Number.isFinite(Number(bundle.price)) &&
+        Number(bundle.price) > 0 &&
+        bundle.bundleId
+      )
+      .sort((a, b) =>
+        parseInt(a.size, 10) - parseInt(b.size, 10)
+      );
 
     if (!mtnBundles.length) {
       throw new Error('No MTN bundles available.');
@@ -61,36 +61,24 @@ async function loadBundles() {
 
     bundleGrid.innerHTML = '';
 
-    mtnBundles.sort((a, b) => a.size_mb - b.size_mb);
-
     mtnBundles.forEach(bundle => {
       const name = bundle.size;
-      const price = sellingPrices[name];
+      const price = Number(bundle.price);
 
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'bundle';
       button.dataset.name = name;
+      button.dataset.price = price;
       button.dataset.bundleId = bundle.bundleId;
 
-      if (price !== undefined) {
-        button.dataset.price = price;
+      button.innerHTML = `
+        <span class="bundle-size">${name}</span>
+        <span class="bundle-price">GH₵ ${price.toFixed(2)}</span>
+        <span class="bundle-action">Select bundle →</span>
+      `;
 
-        button.innerHTML = `
-          <span class="bundle-size">${name}</span>
-          <span class="bundle-price">GH₵ ${price.toFixed(2)}</span>
-          <span class="bundle-action">Select bundle →</span>
-        `;
-
-        button.addEventListener('click', () => selectBundle(button));
-      } else {
-        button.disabled = true;
-        button.innerHTML = `
-          <span class="bundle-size">${name}</span>
-          <span class="bundle-price">Price coming soon</span>
-          <span class="bundle-action">Not available yet</span>
-        `;
-      }
+      button.addEventListener('click', () => selectBundle(button));
 
       bundleGrid.appendChild(button);
     });
@@ -103,6 +91,7 @@ async function loadBundles() {
         Unable to load MTN bundles. Please refresh and try again.
       </p>
     `;
+
     console.error('Bundle loading error:', error);
   }
 }
@@ -121,7 +110,8 @@ function selectBundle(button) {
     bundleId: button.dataset.bundleId
   };
 
-  document.getElementById('selectedBundle').value = chosenBundle.name;
+  document.getElementById('selectedBundle').value =
+    chosenBundle.name;
 
   document.getElementById('selectedPrice').value =
     `GH₵ ${chosenBundle.price.toFixed(2)}`;
@@ -285,6 +275,5 @@ function updateGhanaClock() {
 updateGhanaClock();
 setInterval(updateGhanaClock, 1000);
 
-// Start loading MTN bundles.
+// Start loading live MTN bundles.
 loadBundles();
-  
